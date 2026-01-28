@@ -1,0 +1,195 @@
+{
+  "name": "CDP Lead Scraper → Revenue Classify → LinkedIn",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://www.cdp.net/en/supply-chain/supplier-engagement-assessment",
+        "responseFormat": "string"
+      },
+      "name": "Scrape CDP Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const cheerio = require('cheerio');\nconst $ = cheerio.load($json[\"body\"]);\n\n// Grab first 20 company names from table\nlet companies = [];\n$('table tr td:first-child').slice(0,20).each((i,el) => {\n  companies.push({json: { company: $(el).text().trim() }});\n});\nreturn companies;"
+      },
+      "name": "Extract Companies",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.clearbit.com/v2/companies/find?domain={{$json[\"company\"]}}",
+        "method": "GET",
+        "authentication": "headerAuth",
+        "responseFormat": "json"
+      },
+      "name": "Enrich Company Revenue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [600, 300],
+      "credentials": {
+        "httpHeaderAuth": "Clearbit API"
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json[\"metrics\"][\"estimatedAnnualRevenue\"]}}",
+              "operation": "largerEqual",
+              "value2": 1000000000
+            }
+          ]
+        }
+      },
+      "name": "IF > $1B?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.linkedin-scraper.io/search",
+        "method": "GET",
+        "authentication": "headerAuth",
+        "responseFormat": "json",
+        "options": {},
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "q",
+              "value": "Chief Sustainability Officer {{$json[\"company\"]}}"
+            }
+          ]
+        }
+      },
+      "name": "Search LinkedIn (Sustainability)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1000, 200],
+      "credentials": {
+        "httpHeaderAuth": "LinkedIn Scraper API"
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.linkedin-scraper.io/search",
+        "method": "GET",
+        "authentication": "headerAuth",
+        "responseFormat": "json",
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "q",
+              "value": "CEO {{$json[\"company\"]}}"
+            }
+          ]
+        }
+      },
+      "name": "Search LinkedIn (CEO)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1000, 400],
+      "credentials": {
+        "httpHeaderAuth": "LinkedIn Scraper API"
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "<YOUR_SHEET_ID>",
+        "range": "Sheet1!A:D",
+        "valueInputMode": "RAW",
+        "options": {},
+        "values": "={{ [$json[\"company\"], $json[\"metrics\"][\"estimatedAnnualRevenue\"] || \"unknown\", $json[\"person\"] || \"not found\", $json[\"profileUrl\"] || \"\"] }}"
+      },
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [1200, 300],
+      "credentials": {
+        "googleApi": "Google API Account"
+      }
+    }
+  ],
+  "connections": {
+    "Scrape CDP Page": {
+      "main": [
+        [
+          {
+            "node": "Extract Companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Companies": {
+      "main": [
+        [
+          {
+            "node": "Enrich Company Revenue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Company Revenue": {
+      "main": [
+        [
+          {
+            "node": "IF > $1B?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF > $1B?": {
+      "main": [
+        [
+          {
+            "node": "Search LinkedIn (Sustainability)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search LinkedIn (CEO)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search LinkedIn (Sustainability)": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search LinkedIn (CEO)": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

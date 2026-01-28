@@ -1,0 +1,150 @@
+{
+  "name": "AI Newsletter Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerTimes": [
+          {
+            "weekly": {
+              "dayOfWeek": ["monday"]
+            },
+            "hour": 8,
+            "minute": 0
+          }
+        ]
+      },
+      "id": "1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCXXXX",
+        "responseFormat": "string"
+      },
+      "id": "2",
+      "name": "YouTube Feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://www.reddit.com/r/artificial/new.json?limit=5",
+        "responseFormat": "json"
+      },
+      "id": "3",
+      "name": "Reddit Feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://newsapi.org/v2/everything?q=artificial%20intelligence&language=en&sortBy=publishedAt&apiKey=YOUR_NEWSAPI_KEY",
+        "responseFormat": "json"
+      },
+      "id": "4",
+      "name": "NewsAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "5",
+      "name": "Merge Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": "You are a concise AI editor for the AntaresLabs Weekly Newsletter. Given a title, description, and URL, return a JSON with: headline, summary, source, category, url."
+      },
+      "id": "6",
+      "name": "Summarize with OpenAI",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "baseId": "appXXXXXXXXXXXXXX",
+        "tableId": "tblXXXXXXXXXXXXXX",
+        "fields": {
+          "Headline": "={{$json['headline']}}",
+          "Summary": "={{$json['summary']}}",
+          "Source": "={{$json['source']}}",
+          "Category": "={{$json['category']}}",
+          "URL": "={{$json['url']}}"
+        }
+      },
+      "id": "7",
+      "name": "Airtable Create Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 1,
+      "position": [1750, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ json: { subject: `AI Intelligence Weekly - ${new Date().toDateString()}`, html: items.map(item => `<h3>${item.json.headline}</h3><p>${item.json.summary}</p><a href='${item.json.url}'>Read More →</a>`).join('<hr>') } }];"
+      },
+      "id": "8",
+      "name": "Build Newsletter HTML",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [2000, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "toList": ["team@antareslabs.ai"],
+        "subject": "={{$json['subject']}}",
+        "body": "={{$json['html']}}",
+        "options": {
+          "isHtmlBody": true
+        }
+      },
+      "id": "9",
+      "name": "Send Newsletter (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 1,
+      "position": [2250, 300]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "YouTube Feed", "type": "main", "index": 0 }]]
+    },
+    "YouTube Feed": {
+      "main": [[{ "node": "Reddit Feed", "type": "main", "index": 0 }]]
+    },
+    "Reddit Feed": {
+      "main": [[{ "node": "NewsAPI", "type": "main", "index": 0 }]]
+    },
+    "NewsAPI": {
+      "main": [[{ "node": "Merge Sources", "type": "main", "index": 0 }]]
+    },
+    "Merge Sources": {
+      "main": [[{ "node": "Summarize with OpenAI", "type": "main", "index": 0 }]]
+    },
+    "Summarize with OpenAI": {
+      "main": [[{ "node": "Airtable Create Record", "type": "main", "index": 0 }]]
+    },
+    "Airtable Create Record": {
+      "main": [[{ "node": "Build Newsletter HTML", "type": "main", "index": 0 }]]
+    },
+    "Build Newsletter HTML": {
+      "main": [[{ "node": "Send Newsletter (Gmail)", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false
+}

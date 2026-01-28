@@ -1,0 +1,98 @@
+{
+  "name": "Google Sheets → Medium → Back to Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "watch",
+        "sheetId": "<YOUR_SHEET_ID>",
+        "range": "Sheet1!A:D"
+      },
+      "name": "Google Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "credentials": {
+        "googleApi": "Google API Account"
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{\n  title: $json[\"Title\"],\n  content: `<!DOCTYPE html><html><body><h1>${$json[\"Title\"]}</h1><p>${$json[\"Content\"]}</p></body></html>`,\n  tags: $json[\"Tags\"] || \"\"\n}];"
+      },
+      "name": "Code (Build HTML)",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.medium.com/v1/users/<YOUR_USER_ID>/posts",
+        "method": "POST",
+        "authentication": "headerAuth",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "={\n  \"title\": $json[\"title\"],\n  \"contentFormat\": \"html\",\n  \"content\": $json[\"content\"],\n  \"tags\": $json[\"tags\"].split(\",\"),\n  \"publishStatus\": \"public\"\n}"
+      },
+      "name": "HTTP Request (Publish to Medium)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [750, 300],
+      "credentials": {
+        "httpHeaderAuth": "Medium API Token"
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "<YOUR_SHEET_ID>",
+        "range": "Sheet1!E:E",
+        "options": {},
+        "valueInputMode": "RAW",
+        "values": "={{ [$json[\"data\"][\"url\"]] }}"
+      },
+      "name": "Google Sheets (Save Medium Link)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [1000, 300],
+      "credentials": {
+        "googleApi": "Google API Account"
+      }
+    }
+  ],
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code (Build HTML)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code (Build HTML)": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request (Publish to Medium)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request (Publish to Medium)": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets (Save Medium Link)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
